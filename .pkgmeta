@@ -1,0 +1,12 @@
+package-as: VanillaPartyBuffs
+
+ignore:
+  - .github
+  - CONTRIBUTING.md
+  - README_ES.md
+  - tools
+  - .gitignore
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

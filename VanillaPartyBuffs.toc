@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: Vanilla Party Buffs
+## Notes: Keeps the vanilla party frame look and adds buff icons: every buff, plus only the debuffs that can be dispelled. Options in Options > AddOns > Vanilla Party Buffs, or /vpb.
+## Notes-esES: Mantiene el diseño vanilla de la party y añade iconos de buffs: todos los buffs, y solo los debuffs que se pueden disipar. Opciones en Opciones > AddOns > Vanilla Party Buffs, o /vpb.
+## Notes-esMX: Mantiene el diseño vanilla de la party y añade iconos de buffs: todos los buffs, y solo los debuffs que se pueden disipar. Opciones en Opciones > AddOns > Vanilla Party Buffs, o /vpb.
+## Author: developer-felipe
+## Version: 0.1.0
+## IconTexture: Interface/AddOns/VanillaPartyBuffs/icon.png
+## SavedVariables: VanillaPartyBuffsDB
+## SavedVariablesPerCharacter: VanillaPartyBuffsPersonajeDB
+
+Libs\VPBUI\VPBUI.lua
+Libs\VPBUI\Settings.lua
+Libs\VPBEditPanel\VPBEditPanel.lua
+Locales.lua
+Core.lua
+Motion.lua
+MoveLog.lua
+Pets.lua
+VanillaPartyBuffs.lua
+UI.lua
