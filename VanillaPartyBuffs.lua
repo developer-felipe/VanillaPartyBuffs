@@ -374,7 +374,7 @@ local function BlockWidth(member, contenedor)
     return w
 end
 
-local function PlaceContainer(c, member)
+local function PlaceContainer(c, member, indice)
     local ms, us = MedidaPublica(member, "GetEffectiveScale"), MedidaPublica(UIParent, "GetEffectiveScale")
     local izquierda, inferior = MedidaPublica(member, "GetLeft"), MedidaPublica(member, "GetBottom")
     if not ms or not us or ms <= 0 or us <= 0 or not izquierda or not inferior then
@@ -400,6 +400,8 @@ local function PlaceContainer(c, member)
         end
     end
     local x, y = izquierda + (c.margenArteX or 0) + db.offsetX, inferior + (c.margenArteY or 0) + db.offsetY
+    -- The icons always hang under their own member frame, never to the side (not even in combat, when the game may have
+    -- packed the frames together: they then overlap the next frame until the spacing is restored).
     local key = ("%.4f|%.3f|%.3f|%s"):format(scale, x, y, tostring(member))
     c.miembroAnclado, c.referenciaArte = member, ref
     if c.vpbPlace == key then return true end
@@ -414,7 +416,7 @@ local function SincronizarContenedores()
     for indice = 1, 4 do
         local contenedor, miembro = containers[indice], GetMember(indice)
         if contenedor and contenedor:IsShown() then
-            if not miembro or not miembro:IsVisible() or not PlaceContainer(contenedor, miembro) then contenedor:Hide() end
+            if not miembro or not miembro:IsVisible() or not PlaceContainer(contenedor, miembro, indice) then contenedor:Hide() end
         end
     end
 end
@@ -669,6 +671,9 @@ function ns.IniciarEntradaParty(indice, miembro)
     end
     Animar(miembro)
     Animar(containers[indice])
+    -- the pet comes in with its owner, on the same clock (a pet already gone invisible, a faded ghost, stays away)
+    local mascota = Pets.frames[indice]
+    if mascota and mascota:IsShown() and mascota:GetAlpha() > 0 then Animar(mascota) end
     local barra = db.castbars ~= false and castBars[indice]
     if barra and barra.unit == UnitFor(indice) then Animar(barra) end
 end
@@ -1847,7 +1852,7 @@ local function Update(i)
     if c.unidadActual ~= unit then c.identificadorActual = nil end
     c.unidadActual = unit
     c.identificadorActual = identificador or c.identificadorActual
-    if not PlaceContainer(c, member) then c:Hide() dispelCount[i] = 0 return end
+    if not PlaceContainer(c, member, i) then c:Hide() dispelCount[i] = 0 return end
     c:Show()
     -- If the game cannot give the auras yet (it is still remapping the units after a roster change),
     -- try again on the next ticks instead of leaving the icons and their reserved space gone.
@@ -2197,6 +2202,8 @@ do
                 vista.inicio = ahora
                 vista.marco:SetAlpha(1)
                 vista.marco:Show()
+                -- the copy carries the pet too: the real pet frame goes away now, so both fade out as one
+                if ns.SoltarMascota and vista.indice then ns.SoltarMascota(vista.indice) end
                 RegistrarSalida("salida", vista)
             end
         end
@@ -2266,6 +2273,11 @@ do
                     CopiarMarco(containers[datos.indice], vista, nivel, datos.unidad, nil, 0)
                     if db.castbars ~= false then
                         CopiarMarco(castBars[datos.indice], vista, nivel, datos.unidad, nil, 0)
+                    end
+                    -- the pet is drawn in the copy too, so when its owner leaves both fade out together
+                    local mascota = Pets.frames[datos.indice]
+                    if mascota and Leer(mascota, "GetAlpha") ~= 0 then
+                        CopiarMarco(mascota, vista, nivel, "partypet" .. datos.indice, mascota.portrait, 0)
                     end
                     vistas[identificador] = vista
                     if nuevaIdentidad then RegistrarSalida("copia", vista) end
@@ -3102,6 +3114,8 @@ do
 local applying, hooked = false, false
 
 local function PutSpacingBack(name)
+    -- (a layout the game runs in combat cannot be undone until the fight ends: counted, so the log can tell)
+    if ML.active and InCombatLockdown() then ML.Count("game:" .. name .. " IN COMBAT") end
     if applying or InCombatLockdown() or ns.editorWoWActivo or not db or not ReposicionPermitida() then return end
     applying = true   -- (what we move could make the game call these again)
     pendingSpacing = true

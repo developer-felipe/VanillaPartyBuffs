@@ -84,8 +84,9 @@ local function Describe(slot, now)
     local before = seen[slot]
     seen[slot] = info
     if not before then
-        Add(("%s  slot%d first seen: shown=%s points=%d rel=%s x=%s y=%s h=%s"):format(Stamp(), slot, tostring(shown), points,
-            info.rel, tostring(info.x), tostring(info.y), tostring(info.height)))
+        local okProtected, protected = pcall(m.IsProtected, m)
+        Add(("%s  slot%d first seen: shown=%s points=%d rel=%s x=%s y=%s h=%s protected=%s"):format(Stamp(), slot, tostring(shown), points,
+            info.rel, tostring(info.x), tostring(info.y), tostring(info.height), tostring(okProtected and protected)))
         return
     end
     local changes = {}
@@ -120,7 +121,7 @@ local function Describe(slot, now)
         trail[3] = nil
     end
     info.trail = trail
-    Add(("%s  slot%d %s  | by %s"):format(Stamp(), slot, text, who))
+    Add(("%s  slot%d %s  | by %s%s"):format(Stamp(), slot, text, who, InCombatLockdown() and " [IN COMBAT]" or ""))
 end
 
 local function Summary(now)
@@ -136,7 +137,18 @@ local function Summary(now)
     end
 end
 
+-- what was happening around a movement: combat, group changes, loading screens
 local watcher = CreateFrame("Frame")
+local EVENT_NOTES = {
+    PLAYER_REGEN_DISABLED = "combat starts",
+    PLAYER_REGEN_ENABLED = "combat ends",
+    GROUP_ROSTER_UPDATE = "group changed",
+    PLAYER_ENTERING_WORLD = "loading screen ended",
+}
+for event in pairs(EVENT_NOTES) do watcher:RegisterEvent(event) end
+watcher:SetScript("OnEvent", function(_, event)
+    Log.Note("-- " .. EVENT_NOTES[event] .. (InCombatLockdown() and " (in combat)" or ""))
+end)
 watcher:SetScript("OnUpdate", function()
     if not Log.active then return end
     local now = GetTime()

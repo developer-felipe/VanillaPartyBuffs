@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.1] - 12-04-2026
+
+### Fixed
+
+- Buff icons always stay under their party member's frame. In combat they no longer jump to the right of the frame when the game packs the party frames together.
+- A hunter's pet now appears and disappears together with its owner, with the same fade and timing, also when the owner leaves the group.
+- A pet that had faded away no longer stays invisible when it is shown again.
+
+### Changed
+
+- `/vpb movelog` now notes combat start and end, group changes and loading screens, marks the movements made in combat, and records whether the party frames are protected.
+
 ## [0.1.0] - 11-30-2026
 
 ### Added

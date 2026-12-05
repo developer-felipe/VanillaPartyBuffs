@@ -434,6 +434,16 @@ local function LeavePet(frame)
     end)
 end
 
+-- the owner left the group: its copy fades out with the pet drawn in it, so the real pet frame goes invisible at once
+-- (hiding it for good waits, like any pet that leaves, for a moment out of combat)
+function ns.SoltarMascota(i)
+    local frame = petFrames[i]
+    if not frame or not frame:IsShown() then return end
+    Motion.Stop(frame)
+    frame.vpbLeaving, frame.vpbGone = nil, true
+    frame:SetAlpha(0)
+end
+
 local function StopLeaving(frame)
     if not (frame.vpbLeaving or frame.vpbGone) then return end
     frame.vpbLeaving, frame.vpbGone = nil, nil
@@ -528,12 +538,16 @@ function ns.ActualizarMascotas()
                             frame:SetPoint("TOPLEFT", member, "TOPRIGHT", dx / k, dy / k)
                         end
                         if not frame:IsShown() then
-                            -- it appears with a fade in
+                            -- it appears with a fade in, on the same clock as its owner's entry when the owner is
+                            -- appearing too (the hunter and the pet show up together)
                             StopLeaving(frame)
-                            Motion.FadeIn(frame)
+                            Motion.FadeInLike(frame, member)
                             frame:Show()
                         elseif frame.vpbLeaving or frame.vpbGone then
-                            StopLeaving(frame)   -- it was on its way out and is wanted again
+                            -- it was on its way out (or already invisible) and is wanted again
+                            local gone = frame.vpbGone
+                            StopLeaving(frame)
+                            if gone then Motion.FadeInLike(frame, member) end
                         end
                         RefreshPetContent(i)
                     else

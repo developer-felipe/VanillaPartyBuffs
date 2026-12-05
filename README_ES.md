@@ -2,7 +2,7 @@
 
 ![WoW Forever](https://img.shields.io/badge/WoW-Forever-c79c6e)
 ![Interface](https://img.shields.io/badge/interface-16001-blue)
-![Version](https://img.shields.io/badge/version-0.1.0-brightgreen)
+![Version](https://img.shields.io/badge/version-0.1.1-brightgreen)
 
 Vanilla Party Buffs añade iconos de buffs y debuffs, barras de casteo y marcos de mascota a los marcos de party vanilla en WoW Forever.
 

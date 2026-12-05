@@ -81,6 +81,18 @@ function Motion.FadeIn(frame, seconds, toAlpha)
     StartFade(frame, 0, toAlpha or 1, nil, seconds)
 end
 
+-- fades in on the same clock as `source` while that one is fading in (same start, same length), so both reach full
+-- opacity together; when `source` is not fading in, it is a normal fade in
+function Motion.FadeInLike(frame, source, toAlpha)
+    local s = source and source.vpbMotion
+    if not (s and s.fadeStart and s.fadeTo > s.fadeFrom) then
+        Motion.FadeIn(frame, nil, toAlpha)
+        return
+    end
+    StartFade(frame, 0, toAlpha or 1, nil, s.fadeSeconds)
+    State(frame).fadeStart = s.fadeStart
+end
+
 function Motion.IsFading(frame)
     local state = frame.vpbMotion
     return state and state.fadeStart and true or false
