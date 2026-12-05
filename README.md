@@ -2,7 +2,7 @@
 
 ![WoW Forever](https://img.shields.io/badge/WoW-Forever-c79c6e)
 ![Interface](https://img.shields.io/badge/interface-16001-blue)
-![Version](https://img.shields.io/badge/version-0.1.1-brightgreen)
+![Version](https://img.shields.io/badge/version-0.1.2-brightgreen)
 
 Vanilla Party Buffs adds buff and debuff icons, cast bars and pet frames to the vanilla party frames in WoW Forever.
 

@@ -4,7 +4,7 @@
 ## Notes-esES: Mantiene el diseño vanilla de la party y añade iconos de buffs: todos los buffs, y solo los debuffs que se pueden disipar. Opciones en Opciones > AddOns > Vanilla Party Buffs, o /vpb.
 ## Notes-esMX: Mantiene el diseño vanilla de la party y añade iconos de buffs: todos los buffs, y solo los debuffs que se pueden disipar. Opciones en Opciones > AddOns > Vanilla Party Buffs, o /vpb.
 ## Author: developer-felipe
-## Version: 0.1.1
+## Version: 0.1.2
 ## IconTexture: Interface/AddOns/VanillaPartyBuffs/icon.png
 ## SavedVariables: VanillaPartyBuffsDB
 ## SavedVariablesPerCharacter: VanillaPartyBuffsPersonajeDB
@@ -14,6 +14,7 @@ Libs\VPBUI\Settings.lua
 Libs\VPBEditPanel\VPBEditPanel.lua
 Locales.lua
 Core.lua
+Perf.lua
 Motion.lua
 MoveLog.lua
 Pets.lua

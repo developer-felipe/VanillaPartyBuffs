@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.2] - 12-05-2026
+
+### Changed
+
+- The cast bar and pet move handles use the game's own Edit Mode selection look: blue on what can be moved, gold on the one selected.
+- The Edit Mode options panel moved to a new position, right under other panels placed beside the Edit Mode window.
+
+### Added
+
+- `/vpb perf [sec]` measures the addon's CPU and memory with the game's own addon profiler.
+
 ## [0.1.1] - 12-04-2026
 
 ### Fixed

@@ -2293,16 +2293,44 @@ end
 do
 local placement
 
+-- The handles look like the game's own Edit Mode: the same nine-slice frame and the same art. Copied from WoW Forever's
+-- interface (Blizzard_EditMode/Shared/EditModeSystemTemplates.lua: EditModeSystemSelectionLayout, local there, and the
+-- texture kits of EditModeSystemSelectionBaseTemplate): blue "highlight" on everything that can be moved, gold "selected" on
+-- the one picked.
+local SELECTION_LAYOUT = {
+    ["TopRightCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = 8, y = 8 },
+    ["TopLeftCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = -8, y = 8 },
+    ["BottomLeftCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = -8, y = -8 },
+    ["BottomRightCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = 8, y = -8 },
+    ["TopEdge"] = { atlas = "_%s-NineSlice-EdgeTop" },
+    ["BottomEdge"] = { atlas = "_%s-NineSlice-EdgeBottom" },
+    ["LeftEdge"] = { atlas = "!%s-NineSlice-EdgeLeft" },
+    ["RightEdge"] = { atlas = "!%s-NineSlice-EdgeRight" },
+    ["Center"] = { atlas = "%s-NineSlice-Center", x = -8, y = 8, x1 = 8, y1 = -8 },
+}
+
+local function PaintHandle(handle, selected)
+    local kit = selected and "editmode-actionbar-selected" or "editmode-actionbar-highlight"
+    if handle.vpbKit == kit then return end
+    handle.vpbKit = kit
+    if NineSliceUtil and pcall(NineSliceUtil.ApplyLayout, handle, SELECTION_LAYOUT, kit) then
+        handle.tex:Hide()
+    else
+        -- (only if the nine-slice could not be built: a plain tint in the same two roles)
+        handle.tex:SetColorTexture(selected and 1 or 0.25, selected and 0.8 or 0.65, selected and 0.2 or 1, 0.3)
+        handle.tex:Show()
+    end
+end
+
 local function SampleHandle(target, label)
     local handle = target.vpbHandle
     if not handle then
         handle = CreateFrame("Frame", nil, target)
-        handle:SetPoint("TOPLEFT", target, "TOPLEFT", -4, 4)
-        handle:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 4, -4)
+        handle:SetAllPoints(target)   -- (like the Edit Mode selection: the frame's own bounds, the corners stand out of it)
         handle:SetFrameLevel(target:GetFrameLevel() + 20)
         handle.tex = handle:CreateTexture(nil, "OVERLAY")
         handle.tex:SetAllPoints()
-        handle.tex:SetColorTexture(0.25, 0.65, 1, 0.3)
+        PaintHandle(handle, false)
         handle.label = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         handle.label:SetPoint("BOTTOM", handle, "TOP", 0, 2)
         handle:EnableMouse(true)
@@ -2338,10 +2366,7 @@ local function SelectSample(which)
         local targets = { cast = castBars[j], pet = Pets.frames[j] }
         for key, target in pairs(targets) do
             local handle = target and target.vpbHandle
-            if handle then
-                if key == which then handle.tex:SetColorTexture(1, 0.8, 0.2, 0.38)
-                else handle.tex:SetColorTexture(0.25, 0.65, 1, 0.3) end
-            end
+            if handle then PaintHandle(handle, key == which) end
         end
     end
 end
@@ -3289,6 +3314,8 @@ SlashCmdList.VANILLAPARTYBUFFS = function(msg)
         db.dispel = mode
         ns.RefreshAll()
         print(prefix .. (mode == "any" and L.DISPEL_ANY_SET or L.DISPEL_MINE_SET))
+    elseif msg:match("^perf") then
+        ns.Perf(prefix, msg:match("^perf%s*(%d*)$"))
     elseif msg == "debug" then
         local function show(v)
             if issecret(v) then return "<secret>" end
