@@ -633,6 +633,7 @@ local function CreateCastBar(i)
     StyleCastBar(bar)
     bar.unit = nil
     bar:SetScript("OnEvent", CastBarOnEvent)
+    ns.Envolver(bar, "OnEvent", "castbar")
     for event in pairs(CastStopEvents) do bar:RegisterEvent(event) end
     for event in pairs(CastStartEvents) do bar:RegisterEvent(event) end
     bar:RegisterEvent("UNIT_SPELLCAST_FAILED")
@@ -2008,6 +2009,58 @@ local ActualizarSalidasParty
 do
     local vistas, disponibles = {}, {}
     local acumulado = 0
+    local presentes, datosMiembro = {}, {}   -- reused every frame (no new tables)
+    for indice = 1, 4 do datosMiembro[indice] = { indice = indice } end
+
+    -- The copy of a member is taken again only when something on it may have changed: the game told about a change
+    -- to that unit (or to the whole group), the frame moved, was resized or faded, its cast bar is running, or a second
+    -- went by. After an event the copy is retaken for a short while, so the animations it starts are followed too.
+    local VENTANA_CAMBIO = 0.6
+    local COPIA_MINIMA = 0.3   -- seconds between two copies of the same member asked by the game's events
+    local sucioHasta = {}   -- [slot] = until when the copy of that slot has to be retaken on every check
+    local SLOT_DE_UNIDAD = {
+        party1 = 1, party2 = 2, party3 = 3, party4 = 4,
+        partypet1 = 1, partypet2 = 2, partypet3 = 3, partypet4 = 4,
+    }
+    local function MarcarTodos()
+        local hasta = GetTime() + VENTANA_CAMBIO
+        for indice = 1, 4 do sucioHasta[indice] = hasta end
+    end
+    -- a new value (health, power, threat...) only needs ONE new copy; what starts an animation (an aura appearing, a pet,
+    -- a portrait) is followed for VENTANA_CAMBIO. (Power changes all the time in a group: a window on each one kept the
+    -- copies running almost non stop.)
+    local SOLO_VALOR = {
+        UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_POWER_UPDATE = true, UNIT_MAXPOWER = true,
+        UNIT_THREAT_SITUATION_UPDATE = true, UNIT_HEAL_PREDICTION = true, UNIT_ABSORB_AMOUNT_CHANGED = true,
+    }
+    local vigilanteUnidades, vigilantePets, vigilanteGrupo = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
+    local function MarcarUnidad(_, evento, unidad)
+        local indice = SLOT_DE_UNIDAD[unidad]
+        if not indice then MarcarTodos() return end
+        local hasta = GetTime() + (SOLO_VALOR[evento] and 0 or VENTANA_CAMBIO)
+        if hasta > (sucioHasta[indice] or 0) then sucioHasta[indice] = hasta end
+    end
+    vigilanteUnidades:SetScript("OnEvent", MarcarUnidad)
+    vigilantePets:SetScript("OnEvent", MarcarUnidad)
+    vigilanteGrupo:SetScript("OnEvent", MarcarTodos)
+    -- (pcall: an event this client does not have is skipped)
+    for _, evento in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+        "UNIT_AURA", "UNIT_PORTRAIT_UPDATE", "UNIT_MODEL_CHANGED", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FLAGS",
+        "UNIT_CONNECTION", "UNIT_PHASE", "UNIT_OTHER_PARTY_CHANGED", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_PET",
+        "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "INCOMING_RESURRECT_CHANGED", "UNIT_SPELLCAST_START",
+        "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_CHANNEL_START",
+        "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+        pcall(vigilanteUnidades.RegisterUnitEvent, vigilanteUnidades, evento, "party1", "party2", "party3", "party4")
+    end
+    for _, evento in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_AURA",
+        "UNIT_PORTRAIT_UPDATE", "UNIT_MODEL_CHANGED", "UNIT_NAME_UPDATE", "UNIT_FLAGS" }) do
+        pcall(vigilantePets.RegisterUnitEvent, vigilantePets, evento, "partypet1", "partypet2", "partypet3", "partypet4")
+    end
+    for _, evento in ipairs({ "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED", "RAID_TARGET_UPDATE", "PLAYER_TARGET_CHANGED",
+        "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
+        "PLAYER_ENTERING_WORLD", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
+        pcall(vigilanteGrupo.RegisterEvent, vigilanteGrupo, evento)
+    end
 
     local function RegistrarSalida(evento, vista)
         if not db then return end
@@ -2032,9 +2085,14 @@ do
         if correcto then return valor end
     end
 
+    -- (no closure per call: this runs for every region of every member while a copy is taken)
+    local function Aplicar(origen, consulta, destino, ajuste)
+        destino[ajuste](destino, origen[consulta](origen))
+    end
+
     local function Transferir(origen, consulta, destino, ajuste)
         if type(origen[consulta]) == "function" and type(destino[ajuste]) == "function" then
-            pcall(function() destino[ajuste](destino, origen[consulta](origen)) end)
+            pcall(Aplicar, origen, consulta, destino, ajuste)
         end
     end
 
@@ -2129,27 +2187,43 @@ do
         copia:Show()
     end
 
-    local function CopiarMarco(origen, vista, nivelBase, unidad, retrato, profundidad)
+    -- The regions and children are walked straight from the game's own return values (no table, no closure per
+    -- frame): these copies used to make most of the addon's garbage. Returns whether `barra` was one of the regions.
+    local CopiarMarco
+    local function CopiarRegiones(vista, nivel, unidad, retrato, barra, ...)
+        local encontrada = false
+        for indice = 1, select("#", ...) do
+            local region = select(indice, ...)
+            if region == barra then encontrada = true end
+            CopiarRegion(region, vista, nivel, unidad, retrato)
+        end
+        return encontrada
+    end
+    local function RegionesDe(origen, vista, nivel, unidad, retrato, barra)
+        return CopiarRegiones(vista, nivel, unidad, retrato, barra, origen:GetRegions())
+    end
+    local function CopiarHijos(vista, nivelBase, unidad, retrato, profundidad, ...)
+        for indice = 1, select("#", ...) do
+            CopiarMarco(select(indice, ...), vista, nivelBase, unidad, retrato, profundidad)
+        end
+    end
+    local function HijosDe(origen, vista, nivelBase, unidad, retrato, profundidad)
+        CopiarHijos(vista, nivelBase, unidad, retrato, profundidad, origen:GetChildren())
+    end
+
+    CopiarMarco = function(origen, vista, nivelBase, unidad, retrato, profundidad)
         if not origen or profundidad > 10 or vista.usadas >= 256 or Leer(origen, "IsShown") ~= true
             or Leer(origen, "IsForbidden") == true then return end
         local nivel = math.max(0, math.min(64, (Medir(origen, "GetFrameLevel") or nivelBase) - nivelBase))
-        local vistos = {}
-        if type(origen.GetRegions) == "function" then
-            local correcto, regiones = pcall(function() return { origen:GetRegions() } end)
-            if correcto then
-                for _, region in ipairs(regiones) do
-                    vistos[region] = true
-                    CopiarRegion(region, vista, nivel, unidad, retrato)
-                end
-            end
-        end
         local texturaBarra = Leer(origen, "GetStatusBarTexture")
-        if texturaBarra and not vistos[texturaBarra] then CopiarRegion(texturaBarra, vista, nivel, unidad, retrato) end
+        local barraCopiada = false
+        if type(origen.GetRegions) == "function" then
+            local correcto, resultado = pcall(RegionesDe, origen, vista, nivel, unidad, retrato, texturaBarra)
+            barraCopiada = correcto and resultado
+        end
+        if texturaBarra and not barraCopiada then CopiarRegion(texturaBarra, vista, nivel, unidad, retrato) end
         if type(origen.GetChildren) == "function" then
-            local correcto, hijos = pcall(function() return { origen:GetChildren() } end)
-            if correcto then
-                for _, hijo in ipairs(hijos) do CopiarMarco(hijo, vista, nivelBase, unidad, retrato, profundidad + 1) end
-            end
+            pcall(HijosDe, origen, vista, nivelBase, unidad, retrato, profundidad + 1)
         end
     end
 
@@ -2175,7 +2249,8 @@ do
                 if progreso == 1 then Liberar(identificador, vista, "terminado") end
             end
         end
-        local presentes, publicos = {}, true
+        wipe(presentes)
+        local publicos = true
         local enGrupo = true
         if IsInGroup then
             local correcto, valor = pcall(IsInGroup)
@@ -2192,7 +2267,11 @@ do
                 publicos = false
             elseif type(identificador) == "string" then
                 if miembro and mostrado == nil then publicos = false
-                elseif not miembro or mostrado then presentes[identificador] = { indice = indice, unidad = unidad } end
+                elseif not miembro or mostrado then
+                    local datos = datosMiembro[indice]
+                    datos.unidad = unidad
+                    presentes[identificador] = datos
+                end
             end
         end
         for identificador, vista in pairs(vistas) do
@@ -2246,12 +2325,41 @@ do
                 local x, y = Medir(miembro, "GetLeft"), Medir(miembro, "GetBottom")
                 local alto = Medir(miembro, "GetHeight")
                 local ancho = Medir(miembro, "GetWidth")
-                if escala and escala > 0 and escalaMiembro and x and y and alto and ancho then
-                    local vista = vistas[identificador] or table.remove(disponibles)
+                local alfa = Medir(miembro, "GetEffectiveAlpha")
+                local previa, indice = vistas[identificador], datos.indice
+                local barra = castBars[indice]
+                -- the copy is still good: same member in the same slot, nothing told about a change since it was taken
+                -- (or it was, but the copy is less than COPIA_MINIMA old: what the game tells about comes at most that often
+                -- into the copy, it is taken again right after), the frame has not moved, been resized or faded, no cast bar
+                -- running, and taken less than a second ago
+                local ultimaCopia = previa and previa.ultimaCopia or 0
+                local cambioAvisado = ultimaCopia < (sucioHasta[indice] or 0)
+                local vigente = previa and previa.identificador == identificador and previa.indice == indice
+                    and ahora - ultimaCopia < 1 and (not cambioAvisado or ahora - ultimaCopia < COPIA_MINIMA)
+                    and not (barra and barra:IsShown())
+                    and previa.firmaX == x and previa.firmaY == y and previa.firmaAncho == ancho and previa.firmaAlto == alto
+                    and previa.firmaEscala == escalaMiembro and previa.firmaUI == escala and previa.firmaAlfa == alfa
+                if not vigente and escala and escala > 0 and escalaMiembro and x and y and alto and ancho then
+                    if ns.perfFases then
+                        -- (only while /vpb perf measures: why the copy is taken again)
+                        local motivo = not previa and "new"
+                            or (previa.identificador ~= identificador or previa.indice ~= indice) and "other member"
+                            or (barra and barra:IsShown()) and "cast bar"
+                            or (previa.ultimaCopia or 0) < (sucioHasta[indice] or 0) and "game event"
+                            or (previa.firmaX ~= x or previa.firmaY ~= y) and "moved"
+                            or (previa.firmaAncho ~= ancho or previa.firmaAlto ~= alto) and "resized"
+                            or (previa.firmaEscala ~= escalaMiembro or previa.firmaUI ~= escala) and "scale"
+                            or previa.firmaAlfa ~= alfa and "alpha" or "a second went by"
+                        ns.Contar("salidas copy because: " .. motivo)
+                    end
+                    local vista = previa or table.remove(disponibles)
                     if not vista then
                         vista = { marco = CreateFrame("Frame", nil, UIParent), regiones = {}, capas = {} }
                         vista.marco:EnableMouse(false)
                     end
+                    vista.ultimaCopia = ahora
+                    vista.firmaX, vista.firmaY, vista.firmaAncho, vista.firmaAlto = x, y, ancho, alto
+                    vista.firmaEscala, vista.firmaUI, vista.firmaAlfa = escalaMiembro, escala, alfa
                     vista.marco:Hide()
                     vista.marco.identificadorSalida = identificador
                     local nuevaIdentidad = vista.identificador ~= identificador
@@ -2269,15 +2377,15 @@ do
                         if casilla.FontString then casilla.FontString:Hide() end
                     end
                     local nivel = Medir(miembro, "GetFrameLevel") or 1
-                    CopiarMarco(miembro, vista, nivel, datos.unidad, miembro.Portrait, 0)
-                    CopiarMarco(containers[datos.indice], vista, nivel, datos.unidad, nil, 0)
+                    ns.Medir("salidas copy: member frame", CopiarMarco, miembro, vista, nivel, datos.unidad, miembro.Portrait, 0)
+                    ns.Medir("salidas copy: buff icons", CopiarMarco, containers[datos.indice], vista, nivel, datos.unidad, nil, 0)
                     if db.castbars ~= false then
-                        CopiarMarco(castBars[datos.indice], vista, nivel, datos.unidad, nil, 0)
+                        ns.Medir("salidas copy: cast bar", CopiarMarco, castBars[datos.indice], vista, nivel, datos.unidad, nil, 0)
                     end
                     -- the pet is drawn in the copy too, so when its owner leaves both fade out together
                     local mascota = Pets.frames[datos.indice]
                     if mascota and Leer(mascota, "GetAlpha") ~= 0 then
-                        CopiarMarco(mascota, vista, nivel, "partypet" .. datos.indice, mascota.portrait, 0)
+                        ns.Medir("salidas copy: pet", CopiarMarco, mascota, vista, nivel, "partypet" .. datos.indice, mascota.portrait, 0)
                     end
                     vistas[identificador] = vista
                     if nuevaIdentidad then RegistrarSalida("copia", vista) end
@@ -2622,14 +2730,9 @@ end
 local driver = CreateFrame("Frame")
 local acc, slow = 0, 0
 local wasFighting = false
-driver:SetScript("OnUpdate", function(_, elapsed)
-    ActualizarSalidasParty(elapsed)
-    AnimarEspaciado()
-    ns.VigilarEntradas()
-    Motion.Step()
-    if ns.modoColocacion then ns.PlaceSamples() end
-    -- the game packed a member frame together again (its own layout undid our spacing): put the space back on
-    -- this very frame, not on the next periodic check, so the frames never show up together
+-- the game packed a member frame together again (its own layout undid our spacing): put the space back on
+-- this very frame, not on the next periodic check, so the frames never show up together
+local function Detector()
     if not ns.editorWoWActivo and not InCombatLockdown() then
         local now = GetTime()
         for i = 2, 4 do
@@ -2650,6 +2753,16 @@ driver:SetScript("OnUpdate", function(_, elapsed)
             end
         end
     end
+end
+
+local Medir = ns.Medir
+driver:SetScript("OnUpdate", function(_, elapsed)
+    Medir("salidas", ActualizarSalidasParty, elapsed)
+    Medir("espaciado animado", AnimarEspaciado)
+    Medir("entradas", ns.VigilarEntradas)
+    Medir("Motion.Step", Motion.Step)
+    if ns.modoColocacion then ns.PlaceSamples() end
+    Medir("detector", Detector)
     -- (the hooks on the party frame and the check above replace what used to run here for three seconds after a change of group)
     local fighting = InCombatLockdown()
     if wasFighting and not fighting then ns.RefreshAll() end   -- the icons that waited for the end of the fight
@@ -2658,7 +2771,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     if acc < 0.1 then return end
     slow = slow + acc
     acc = 0
-    if RestaurarDistribucionEditor() then return end
+    if Medir("restaurar editor", RestaurarDistribucionEditor) then return end
     local revisarEspaciado = slow >= 0.25 or (pendingSpacing and not InCombatLockdown())
     if revisarEspaciado then
         slow = 0
@@ -2673,12 +2786,12 @@ driver:SetScript("OnUpdate", function(_, elapsed)
             end
         end
     end
-    ns.ActualizarAurasParty()
+    Medir("auras", ns.ActualizarAurasParty)
     -- Calcular con las auras actuales, sin animar primero una altura que ya quedó obsoleta.
-    if revisarEspaciado or (pendingSpacing and not InCombatLockdown()) then ApplySpacing(nil, "tick") end
-    SincronizarContenedores()
-    ns.ActualizarMascotas()
-    if ns.editorWoWActivo and not InCombatLockdown() then GuardarDistribucionEditor() end
+    if revisarEspaciado or (pendingSpacing and not InCombatLockdown()) then Medir("espaciado", ApplySpacing, nil, "tick") end
+    Medir("contenedores", SincronizarContenedores)
+    Medir("mascotas", ns.ActualizarMascotas)
+    if ns.editorWoWActivo and not InCombatLockdown() then Medir("guardar editor", GuardarDistribucionEditor) end
     -- Constant alert: repeats while someone has a debuff I can dispel
     if db.soundOn then
         local active = false
@@ -3302,6 +3415,8 @@ events:SetScript("OnEvent", function(_, event, unit)
         end
     end
 end)
+ns.Envolver(events, "OnEvent", "evento")
+ns.Envolver(driver, "OnUpdate", "driver total")
 
 SLASH_VANILLAPARTYBUFFS1 = "/vpb"
 SLASH_VANILLAPARTYBUFFS2 = "/vanillapartybuffs"

@@ -671,6 +671,7 @@ petEvents:SetScript("OnEvent", function(_, event, unit)
         end
     end
 end)
+ns.Envolver(petEvents, "OnEvent", "mascotas evento")
 
 -- what the placement mode needs
 Pets.frames = petFrames
