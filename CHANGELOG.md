@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.3] - 12-05-2026
+
+### Changed
+
+- In groups the addon uses about a third of the time it used in combat, and makes almost no memory garbage.
+- Edit Mode opened during combat now comes up as soon as combat ends.
+- `/vpb perf` shows what each part costs.
+
 ## [0.1.2] - 12-05-2026
 
 ### Changed
